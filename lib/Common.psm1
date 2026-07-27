@@ -11,7 +11,7 @@ function Read-JsonFile {
         throw "JSON file not found: $Path"
     }
 
-    $content = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
+    $content = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 -ErrorAction Stop
     if ([string]::IsNullOrWhiteSpace($content)) {
         throw "JSON file is empty: $Path"
     }

@@ -36,6 +36,14 @@ Describe 'Common utilities' {
         (Read-JsonFile $jsonPath).AltiumPath | Should Be 'C:\AD20'
     }
 
+    It 'reads UTF-8 JSON without a byte-order mark' {
+        $jsonPath = Join-Path $TestDrive 'labels.json'
+        $label = ([char]0x4E0B).ToString() + [char]0x4E00 + [char]0x6B65
+        $json = '{"Next":"' + $label + '"}'
+        [IO.File]::WriteAllText($jsonPath, $json, (New-Object Text.UTF8Encoding($false)))
+        (Read-JsonFile $jsonPath).Next | Should Be $label
+    }
+
     It 'writes a timestamped log line' {
         $logPath = Join-Path $TestDrive 'run.log'
         Write-Log -Path $logPath -Level INFO -Message 'started'

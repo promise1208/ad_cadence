@@ -12,10 +12,10 @@
         "CadenceImport": 600
       },
       "Altium": {
-        "ImportWizardTitles": ["Allegro Import Wizard", "Allegro导入向导"],
-        "NextLabels": ["Next", "下一步"],
-        "FinishLabels": ["Finish", "完成"],
-        "CancelLabels": ["Cancel", "取消"]
+        "ImportWizardTitles": ["Allegro Import Wizard", "Allegro\u5bfc\u5165\u5411\u5bfc"],
+        "NextLabels": ["Next", "\u4e0b\u4e00\u6b65"],
+        "FinishLabels": ["Finish", "\u5b8c\u6210"],
+        "CancelLabels": ["Cancel", "\u53d6\u6d88"]
       },
       "Cadence": {
         "OmittedExtractViews": ["MultiStackup"]
