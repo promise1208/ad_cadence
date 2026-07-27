@@ -22,6 +22,10 @@ try {
     exit 0
 }
 catch {
+    if (-not $NonInteractive) {
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'PCB Converter Setup', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+    }
     Write-Error $_.Exception.Message
     exit 2
 }

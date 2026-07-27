@@ -29,6 +29,13 @@ function Write-StatusMessage {
     Write-Host $text -ForegroundColor $Color
 }
 
+function Show-InteractiveError {
+    param([string]$Message)
+    if ($NonInteractive) { return }
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.MessageBox]::Show($Message, 'PCB Converter', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+}
+
 if ([string]::IsNullOrWhiteSpace($InputPath)) {
     if ($NonInteractive) {
         throw 'InputPath is required in non-interactive mode.'
@@ -58,6 +65,7 @@ try {
 }
 catch {
     Write-StatusMessage -Key 'Concurrent' -Arguments @($_.Exception.Message) -Color Red
+    Show-InteractiveError -Message $_.Exception.Message
     exit 3
 }
 
@@ -135,6 +143,7 @@ catch {
         try { Fail-ConversionJob -Job $job -Stage $stage -Message $message -Toolchain $toolchain -IntermediatePaths $intermediates -LogPaths $diagnosticLogs | Out-Null } catch { }
     }
     Write-StatusMessage -Key 'Failed' -Arguments @($stage,$message) -Color Red
+    Show-InteractiveError -Message ("{0}: {1}" -f $stage,$message)
     if ($stage -eq 'Environment') { exit 2 }
     exit 1
 }
