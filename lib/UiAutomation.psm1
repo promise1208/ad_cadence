@@ -79,7 +79,7 @@ public static class AdCadenceNativeUi {
 function Get-AutomationProcessIds {
     param([int[]]$ProcessIds,[string[]]$ProcessNames)
     $ids = @($ProcessIds)
-    foreach ($name in @($ProcessNames)) {
+    foreach ($name in @($ProcessNames | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
         $ids += @(Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
     }
     return @($ids | Select-Object -Unique)

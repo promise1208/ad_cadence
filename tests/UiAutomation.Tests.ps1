@@ -21,4 +21,8 @@ Describe 'UI Automation primitives' {
         $item = Wait-OutputFileStable -Path $path -TimeoutSeconds 2 -PollMilliseconds 20 -StablePolls 2
         $item.Length | Should BeGreaterThan 0
     }
+
+    It 'allows process-id lookup without any process names' {
+        { @(Get-AutomationTopWindows -ProcessIds @(999999)) | Out-Null } | Should Not Throw
+    }
 }

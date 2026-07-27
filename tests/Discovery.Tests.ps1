@@ -14,14 +14,15 @@ function New-FakeAltium {
     New-FakeFile (Join-Path $Root 'X2.exe')
     New-FakeFile (Join-Path $Root 'System\LoadAllegro.IWZ')
     New-FakeFile (Join-Path $Root 'System\Allegro2Altium.bat')
-    New-FakeFile (Join-Path $Root 'System\OUT_PADS_ASCII.dll')
+    New-FakeFile (Join-Path $Root 'System\OUT_ExtensionOutputJobAdapter.dll')
+    New-FakeFile (Join-Path $Root 'Extensions\IPC2581\IPC2581.OUT')
 }
 
 function New-FakeCadence {
     param([string]$Root)
     New-FakeFile (Join-Path $Root 'tools\pcb\bin\allegro.exe')
     New-FakeFile (Join-Path $Root 'tools\pcb\bin\extracta.exe')
-    New-FakeFile (Join-Path $Root 'tools\pcb\bin\pads_in.exe')
+    New-FakeFile (Join-Path $Root 'tools\pcb\bin\ipc2581_in.exe')
 }
 
 Describe 'Installation validation' {
@@ -46,18 +47,25 @@ Describe 'Installation validation' {
         (Test-AltiumInstallation -Root $root).Version | Should Be '20.0.13.296'
     }
 
-    It 'reports the exact missing Altium exporter' {
+    It 'reports the exact missing Altium output-job adapter' {
         $root = Join-Path $TestDrive 'AD20-missing'
         New-FakeAltium $root
-        Remove-Item -LiteralPath (Join-Path $root 'System\OUT_PADS_ASCII.dll')
-        ((Test-AltiumInstallation -Root $root -VersionOverride '20.0').Missing -contains 'System\OUT_PADS_ASCII.dll') | Should Be $true
+        Remove-Item -LiteralPath (Join-Path $root 'System\OUT_ExtensionOutputJobAdapter.dll')
+        ((Test-AltiumInstallation -Root $root -VersionOverride '20.0').Missing -contains 'System\OUT_ExtensionOutputJobAdapter.dll') | Should Be $true
     }
 
-    It 'reports a missing Cadence PADS importer' {
+    It 'reports a missing Altium IPC-2581 extension' {
+        $root = Join-Path $TestDrive 'AD20-no-ipc'
+        New-FakeAltium $root
+        Remove-Item -LiteralPath (Join-Path $root 'Extensions\IPC2581\IPC2581.OUT')
+        ((Test-AltiumInstallation -Root $root -VersionOverride '20.0' -Ipc2581SearchRoots @($root)).Missing -contains 'IPC2581 extension (IPC2581.OUT)') | Should Be $true
+    }
+
+    It 'reports a missing Cadence IPC-2581 importer' {
         $root = Join-Path $TestDrive 'SPB_16.6'
         New-FakeCadence $root
-        Remove-Item -LiteralPath (Join-Path $root 'tools\pcb\bin\pads_in.exe')
-        ((Test-CadenceInstallation -Root $root -VersionOverride '16.6').Missing -contains 'tools\pcb\bin\pads_in.exe') | Should Be $true
+        Remove-Item -LiteralPath (Join-Path $root 'tools\pcb\bin\ipc2581_in.exe')
+        ((Test-CadenceInstallation -Root $root -VersionOverride '16.6').Missing -contains 'tools\pcb\bin\ipc2581_in.exe') | Should Be $true
     }
 
     It 'uses explicit paths to select a compatible profile' {

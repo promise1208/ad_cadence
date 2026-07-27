@@ -1,4 +1,5 @@
 Altium helper files for the portable PCB converter.
 
-These files contain only project-authored automation metadata. The converter
-uses the vendor import and export modules already installed with Altium.
+ExportIpc2581.pas.template drives Altium's installed IPC-2581 output-job
+extension. IPC2581.OutJob is copied into each conversion's owned work folder.
+No Altium executable, DLL, license file, or vendor script is bundled here.

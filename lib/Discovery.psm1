@@ -34,24 +34,57 @@ function Get-AltiumVersion {
     return $null
 }
 
+function Find-AltiumIpc2581Extension {
+    param(
+        [Parameter(Mandatory=$true)][string]$Root,
+        [string[]]$SearchRoots
+    )
+
+    $direct = Join-Path $Root 'Extensions\IPC2581\IPC2581.OUT'
+    if (Test-Path -LiteralPath $direct -PathType Leaf) { return (Resolve-Path -LiteralPath $direct).Path }
+
+    $roots = @()
+    if ($PSBoundParameters.ContainsKey('SearchRoots')) {
+        $roots = @($SearchRoots | Where-Object { $_ })
+    }
+    elseif ($env:ProgramData) {
+        $roots = @(Join-Path $env:ProgramData 'Altium')
+    }
+    foreach ($searchRoot in $roots) {
+        $pattern = Join-Path $searchRoot 'Altium Designer *\Extensions\IPC2581\IPC2581.OUT'
+        $match = @(Get-ChildItem -Path $pattern -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending) | Select-Object -First 1
+        if ($match) { return $match.FullName }
+    }
+    return $null
+}
+
 function Test-AltiumInstallation {
     param(
         [Parameter(Mandatory=$true)][string]$Root,
-        [string]$VersionOverride
+        [string]$VersionOverride,
+        [string[]]$Ipc2581SearchRoots
     )
 
     $required = @(
         'X2.exe',
         'System\LoadAllegro.IWZ',
         'System\Allegro2Altium.bat',
-        'System\OUT_PADS_ASCII.dll'
+        'System\OUT_ExtensionOutputJobAdapter.dll'
     )
     $missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf) })
+    if ($PSBoundParameters.ContainsKey('Ipc2581SearchRoots')) {
+        $ipc2581 = Find-AltiumIpc2581Extension -Root $Root -SearchRoots $Ipc2581SearchRoots
+    }
+    else {
+        $ipc2581 = Find-AltiumIpc2581Extension -Root $Root
+    }
+    if (-not $ipc2581) { $missing += 'IPC2581 extension (IPC2581.OUT)' }
     [pscustomobject]@{
         Product = 'Altium'
         Root = $Root
         Executable = Join-Path $Root 'X2.exe'
         Version = Get-AltiumVersion -Root $Root -Override $VersionOverride
+        Ipc2581ExtensionPath = $ipc2581
         Missing = $missing
         IsValid = ($missing.Count -eq 0)
     }
@@ -66,7 +99,7 @@ function Test-CadenceInstallation {
     $required = @(
         'tools\pcb\bin\allegro.exe',
         'tools\pcb\bin\extracta.exe',
-        'tools\pcb\bin\pads_in.exe'
+        'tools\pcb\bin\ipc2581_in.exe'
     )
     $missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf) })
     [pscustomobject]@{
@@ -222,4 +255,4 @@ function Select-CompatibleToolchain {
     throw 'Installed Altium and Cadence versions do not match a verified compatibility profile.'
 }
 
-Export-ModuleMember -Function Test-AltiumInstallation,Test-CadenceInstallation,Find-AltiumInstallations,Find-CadenceInstallations,Select-CompatibleToolchain
+Export-ModuleMember -Function Find-AltiumIpc2581Extension,Test-AltiumInstallation,Test-CadenceInstallation,Find-AltiumInstallations,Find-CadenceInstallations,Select-CompatibleToolchain

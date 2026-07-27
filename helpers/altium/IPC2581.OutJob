@@ -1,0 +1,21 @@
+[OutputJobFile]
+Version=1.0
+
+[OutputGroup1]
+Name=
+Description=
+TargetOutputMedium=Folder Structure
+VariantName=[No Variations]
+VariantScope=0
+CurrentConfigurationName=
+OutputMedium1=Folder Structure
+OutputMedium1_Type=GeneratedFiles
+
+[GeneratedFilesSettings]
+RelativeOutputPath1=
+OpenOutputs1=0
+AddToProject1=0
+TimestampFolder1=0
+UseOutputName1=0
+OpenIPCOutput1=0
+EnableReload1=0

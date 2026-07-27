@@ -1,0 +1,70 @@
+procedure SaveExportStatus(StatusText);
+var
+    Lines;
+begin
+    Lines := TStringList.Create;
+    try
+        Lines.Add(StatusText);
+        Lines.SaveToFile('__STATUS_PATH__');
+    finally
+        Lines.Free;
+    end;
+end;
+
+procedure ExportIpc2581;
+var
+    Manager;
+    Job;
+    Outputer;
+    PcbDocument;
+    OutJobDocument;
+    Generated;
+begin
+    PcbDocument := Client.OpenDocument('PCB', '__PCB_PATH__');
+    if PcbDocument = nil then
+    begin
+        SaveExportStatus('pcb-not-opened');
+        exit;
+    end;
+    Client.ShowDocument(PcbDocument);
+
+    Manager := GetWorkspace;
+    if Manager = nil then
+    begin
+        SaveExportStatus('workspace-not-found');
+        exit;
+    end;
+
+    Job := Manager.DM_GetOutputJobDocumentByPath('__OUTJOB_PATH__');
+    if Job = nil then
+    begin
+        OutJobDocument := Client.OpenDocument('OutputJob', '__OUTJOB_PATH__');
+        if OutJobDocument <> nil then
+            Client.ShowDocument(OutJobDocument);
+        Job := Manager.DM_GetOutputJobDocumentByPath('__OUTJOB_PATH__');
+    end;
+    if Job = nil then
+    begin
+        SaveExportStatus('output-job-not-opened');
+        exit;
+    end;
+
+    Outputer := Job.CreateOutputer('Fabrication', 'IPC2581', 'IPC2581');
+    if Outputer = nil then
+    begin
+        SaveExportStatus('ipc2581-outputer-not-created');
+        exit;
+    end;
+
+    Job.BeginModifyOutputer(Outputer);
+    Outputer.DM_SetDocumentPath('__PCB_BASENAME__');
+    Outputer.DM_ClearParameters;
+    Outputer.DM_AddParameter('OutputConfigurationParameter1', 'Record=IPC2581View|IPC2581Version=B|MeasurementSystem=Metric|FloatingPointPrecision=6|IsWiseSupport=False|MergeNetTieNets=False');
+    Job.EndModifyOutputer;
+
+    Generated := Outputer.DM_Generate_OutputFilesTo('__OUTPUT_DIR__', '');
+    if Generated then
+        SaveExportStatus('generated|' + Outputer.DM_GeneratorName + '|' + Outputer.DM_ViewName)
+    else
+        SaveExportStatus('generation-failed|' + Outputer.DM_GeneratorName + '|' + Outputer.DM_ViewName);
+end;

@@ -30,7 +30,7 @@ Describe 'Helper installation' {
 
     It 'keeps Altium and Cadence helpers in separate directories' {
         $result = Install-ConverterHelpers -Toolchain $toolchain -StateRoot $TestDrive -ToolkitRoot $repoRoot
-        Test-Path -LiteralPath (Join-Path $result.InstallRoot 'altium\README.txt') | Should Be $true
-        Test-Path -LiteralPath (Join-Path $result.InstallRoot 'cadence\pads_in.template.ini') | Should Be $true
+        Test-Path -LiteralPath (Join-Path $result.InstallRoot 'altium\ExportIpc2581.pas.template') | Should Be $true
+        Test-Path -LiteralPath (Join-Path $result.InstallRoot 'cadence\README.txt') | Should Be $true
     }
 }
