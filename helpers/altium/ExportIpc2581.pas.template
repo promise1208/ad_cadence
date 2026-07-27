@@ -63,6 +63,7 @@ begin
     Job.EndModifyOutputer;
 
     Generated := Outputer.DM_Generate_OutputFilesTo('__OUTPUT_DIR__', '');
+    Client.CloseDocument(PcbDocument);
     if Generated then
         SaveExportStatus('generated|' + Outputer.DM_GeneratorName + '|' + Outputer.DM_ViewName)
     else

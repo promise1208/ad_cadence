@@ -116,6 +116,7 @@ function Wait-AutomationWindow {
         [string[]]$ProcessNames,
         [string[]]$Titles,
         [string[]]$ClassNames,
+        [string]$ExecutablePath,
         [long[]]$ExcludeHandles = @(),
         [int]$TimeoutSeconds = 30
     )
@@ -123,6 +124,11 @@ function Wait-AutomationWindow {
     do {
         foreach ($window in @(Get-AutomationTopWindows -ProcessIds $ProcessIds -ProcessNames $ProcessNames)) {
             if ($ExcludeHandles -contains $window.Handle.ToInt64()) { continue }
+            if ($ExecutablePath) {
+                try { $candidatePath = (Get-Process -Id $window.ProcessId -ErrorAction Stop).MainModule.FileName }
+                catch { continue }
+                if (-not ([IO.Path]::GetFullPath($candidatePath)).Equals([IO.Path]::GetFullPath($ExecutablePath), [StringComparison]::OrdinalIgnoreCase)) { continue }
+            }
             $titleMatch = (-not $Titles -or @($Titles | Where-Object { $window.Title -like "*$_*" }).Count -gt 0)
             $classMatch = (-not $ClassNames -or $ClassNames -contains $window.ClassName)
             if ($titleMatch -and $classMatch) {

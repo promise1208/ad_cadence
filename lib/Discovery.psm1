@@ -34,21 +34,50 @@ function Get-AltiumVersion {
     return $null
 }
 
+function Get-DxpExecutableFromCommand {
+    param([string]$Command)
+    if ([string]::IsNullOrWhiteSpace($Command)) { return $null }
+    if ($Command -match '^\s*"([^"]+\.exe)"') { return [Environment]::ExpandEnvironmentVariables($Matches[1]) }
+    if ($Command -match '^\s*([^\s]+\.exe)') { return [Environment]::ExpandEnvironmentVariables($Matches[1]) }
+    return $null
+}
+
+function Get-DxpProcessExecutable {
+    try {
+        $command = (Get-ItemProperty -LiteralPath 'Registry::HKEY_CLASSES_ROOT\DXPProcess\shell\open\command' -ErrorAction Stop).'(default)'
+        return Get-DxpExecutableFromCommand -Command $command
+    }
+    catch { return $null }
+}
+
 function Find-AltiumIpc2581Extension {
     param(
         [Parameter(Mandatory=$true)][string]$Root,
-        [string[]]$SearchRoots
+        [string[]]$SearchRoots,
+        [string]$ProgramDataRoot = $env:ProgramData
     )
 
     $direct = Join-Path $Root 'Extensions\IPC2581\IPC2581.OUT'
     if (Test-Path -LiteralPath $direct -PathType Leaf) { return (Resolve-Path -LiteralPath $direct).Path }
 
+    $prefPath = Join-Path $Root 'System\PrefFolder.ini'
+    if (Test-Path -LiteralPath $prefPath -PathType Leaf) {
+        $application = Get-Content -LiteralPath $prefPath -Encoding UTF8 -ErrorAction SilentlyContinue |
+            Where-Object { $_ -match '^Application=(.+)$' } | Select-Object -First 1
+        if ($application -and $application -match '^Application=(.+)$') {
+            $profileRoot = Join-Path $ProgramDataRoot $Matches[1]
+            $profileExtension = Join-Path $profileRoot 'Extensions\IPC2581\IPC2581.OUT'
+            if (Test-Path -LiteralPath $profileExtension -PathType Leaf) { return (Resolve-Path -LiteralPath $profileExtension).Path }
+            return $null
+        }
+    }
+
     $roots = @()
     if ($PSBoundParameters.ContainsKey('SearchRoots')) {
         $roots = @($SearchRoots | Where-Object { $_ })
     }
-    elseif ($env:ProgramData) {
-        $roots = @(Join-Path $env:ProgramData 'Altium')
+    elseif ($ProgramDataRoot) {
+        $roots = @(Join-Path $ProgramDataRoot 'Altium')
     }
     foreach ($searchRoot in $roots) {
         $pattern = Join-Path $searchRoot 'Altium Designer *\Extensions\IPC2581\IPC2581.OUT'
@@ -69,7 +98,15 @@ function Test-AltiumInstallation {
         'X2.exe',
         'System\LoadAllegro.IWZ',
         'System\Allegro2Altium.bat',
-        'System\OUT_ExtensionOutputJobAdapter.dll'
+        'System\OUT_ExtensionOutputJobAdapter.dll',
+        'System\AllegroBoardView.txt',
+        'System\AllegroLayerView.txt',
+        'System\AllegroConnectivityView.txt',
+        'System\AllegroNetRulesView.txt',
+        'System\AllegroPadStackView.txt',
+        'System\AllegroGeometryView.txt',
+        'System\AllegroSymbolDefinitionsView.txt',
+        'System\AllegroSymbolInstancesView.txt'
     )
     $missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf) })
     if ($PSBoundParameters.ContainsKey('Ipc2581SearchRoots')) {
@@ -79,12 +116,21 @@ function Test-AltiumInstallation {
         $ipc2581 = Find-AltiumIpc2581Extension -Root $Root
     }
     if (-not $ipc2581) { $missing += 'IPC2581 extension (IPC2581.OUT)' }
+    $executable = Join-Path $Root 'X2.exe'
+    $dxpExecutable = Get-DxpProcessExecutable
+    $isDxpHandler = $false
+    if ($dxpExecutable) {
+        try { $isDxpHandler = ([IO.Path]::GetFullPath($executable)).Equals([IO.Path]::GetFullPath($dxpExecutable), [StringComparison]::OrdinalIgnoreCase) }
+        catch { }
+    }
     [pscustomobject]@{
         Product = 'Altium'
         Root = $Root
-        Executable = Join-Path $Root 'X2.exe'
+        Executable = $executable
         Version = Get-AltiumVersion -Root $Root -Override $VersionOverride
         Ipc2581ExtensionPath = $ipc2581
+        DxpProtocolExecutable = $dxpExecutable
+        IsDxpProtocolHandler = $isDxpHandler
         Missing = $missing
         IsValid = ($missing.Count -eq 0)
     }
@@ -198,6 +244,16 @@ function ConvertTo-SortableVersion {
     try { return [version]$Version } catch { return [version]'0.0' }
 }
 
+function Format-InstallationDiagnostics {
+    param([string]$Product,[object[]]$Candidates)
+    if (@($Candidates).Count -eq 0) { return "$Product candidates: none" }
+    $lines = @($Candidates | ForEach-Object {
+        $missing = if (@($_.Missing).Count -gt 0) { @($_.Missing) -join ', ' } else { 'none' }
+        '{0} (version {1}; missing: {2})' -f $_.Root,$_.Version,$missing
+    })
+    return "$Product candidates: " + ($lines -join '; ')
+}
+
 function Select-CompatibleToolchain {
     param(
         [Parameter(Mandatory=$true)][string]$ToolkitRoot,
@@ -232,10 +288,10 @@ function Select-CompatibleToolchain {
     if ($CadencePath -and -not $cadenceCandidates[0].IsValid) { $invalidExplicit += $cadenceCandidates[0].Missing }
     if ($invalidExplicit.Count -gt 0) { throw "Required conversion components are missing: $($invalidExplicit -join ', ')" }
 
-    $altiumValid = @($altiumCandidates | Where-Object { $_.IsValid -and $_.Version } | Sort-Object @{Expression={ConvertTo-SortableVersion $_.Version};Descending=$true})
+    $altiumValid = @($altiumCandidates | Where-Object { $_.IsValid -and $_.Version } | Sort-Object @{Expression={$_.IsDxpProtocolHandler};Descending=$true},@{Expression={ConvertTo-SortableVersion $_.Version};Descending=$true})
     $cadenceValid = @($cadenceCandidates | Where-Object { $_.IsValid -and $_.Version } | Sort-Object @{Expression={ConvertTo-SortableVersion $_.Version};Descending=$true})
-    if ($altiumValid.Count -eq 0) { throw 'No compatible Altium installation with all required components was found.' }
-    if ($cadenceValid.Count -eq 0) { throw 'No compatible Cadence installation with all required components was found.' }
+    if ($altiumValid.Count -eq 0) { throw ('No compatible Altium installation with all required components was found. ' + (Format-InstallationDiagnostics -Product Altium -Candidates $altiumCandidates)) }
+    if ($cadenceValid.Count -eq 0) { throw ('No compatible Cadence installation with all required components was found. ' + (Format-InstallationDiagnostics -Product Cadence -Candidates $cadenceCandidates)) }
 
     $profiles = @(Read-JsonFile (Join-Path $ToolkitRoot 'config\compatibility.json')).Profiles
     foreach ($altium in $altiumValid) {

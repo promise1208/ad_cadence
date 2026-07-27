@@ -50,6 +50,8 @@ if ($WhatIfConversion) {
 
 $lock = $null
 $job = $null
+$toolchain = $null
+$intermediates = @()
 $stage = 'Lock'
 try {
     $lock = Enter-ConversionLock -TimeoutMilliseconds 0
@@ -63,6 +65,9 @@ try {
     $stage = 'Environment'
     Write-StatusMessage -Key 'Detecting' -Color Cyan
     $toolchain = Select-CompatibleToolchain -ToolkitRoot $PSScriptRoot -AltiumPath $AltiumPath -CadencePath $CadencePath
+    if ($resolvedInput.Direction -eq 'AltiumToAllegro' -and -not $toolchain.Altium.IsDxpProtocolHandler) {
+        throw ("DXPProcess is registered to {0}, not the selected Altium executable {1}. Repair or re-register the selected Altium installation." -f $toolchain.Altium.DxpProtocolExecutable,$toolchain.Altium.Executable)
+    }
     Write-StatusMessage -Key 'Detected' -Arguments @($toolchain.Altium.Version,$toolchain.Altium.Root,$toolchain.Cadence.Version,$toolchain.Cadence.Root)
     $helperInstall = Install-ConverterHelpers -Toolchain $toolchain -StateRoot $StateRoot -ToolkitRoot $PSScriptRoot
 
@@ -95,9 +100,11 @@ try {
     else {
         $stage = 'AltiumExport'
         Write-StatusMessage -Key 'ExportingIpc' -Color Cyan
+        $sourceCopy = New-JobSourceCopy -Job $job
+        $intermediates += $sourceCopy.Path
         $ipcRoot = Join-Path $job.WorkRoot 'ipc2581'
         New-Item -ItemType Directory -Path $ipcRoot -Force | Out-Null
-        $exported = Invoke-AltiumIpc2581Export -PcbDocPath $job.SourcePath -OutputDirectory $ipcRoot -Altium $toolchain.Altium -Profile $toolchain.Profile -HelperRoot $helperInstall.InstallRoot
+        $exported = Invoke-AltiumIpc2581Export -PcbDocPath $sourceCopy.Path -OutputDirectory $ipcRoot -Altium $toolchain.Altium -Profile $toolchain.Profile -HelperRoot $helperInstall.InstallRoot
         $intermediates += $exported.Ipc2581Path
         if ($exported.StatusReportPath) { $intermediates += $exported.StatusReportPath }
         foreach ($warning in @($exported.Warnings)) { if ($warning) { $warnings.Add([string]$warning) } }
@@ -124,7 +131,8 @@ catch {
     $message = $_.Exception.Message
     if ($job) {
         try { Write-Log -Path $job.LogPath -Level ERROR -Message ("Stage {0}: {1}" -f $stage,$message) } catch { }
-        try { Fail-ConversionJob -Job $job -Stage $stage -Message $message | Out-Null } catch { }
+        $diagnosticLogs = @(Get-ChildItem -LiteralPath $job.ResultRoot -Recurse -File -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+        try { Fail-ConversionJob -Job $job -Stage $stage -Message $message -Toolchain $toolchain -IntermediatePaths $intermediates -LogPaths $diagnosticLogs | Out-Null } catch { }
     }
     Write-StatusMessage -Key 'Failed' -Arguments @($stage,$message) -Color Red
     if ($stage -eq 'Environment') { exit 2 }

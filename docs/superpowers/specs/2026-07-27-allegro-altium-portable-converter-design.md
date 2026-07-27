@@ -107,6 +107,8 @@ Unsupported optional extraction views, such as multi-stackup data on Cadence ver
 5. Preserve the generated Allegro `.brd`, IPC-2581 intermediate, output-job status report, and Cadence logs.
 6. Reopen the generated `.brd` in Allegro as the final readability check.
 
+The source `.PcbDoc` is hash-verified and copied into the owned job before export. Altium scripting runs from an ASCII-only staging path for compatibility with AD20's URI and DelphiScript path handling. The selected Altium executable must match the registered `DXPProcess` handler.
+
 The report explicitly warns that translation may not preserve all advanced constraints, differential-pair definitions, impedance rules, or vendor-specific objects. Every target board requires DRC and structural comparison.
 
 ## Automation Strategy

@@ -50,7 +50,8 @@ function Invoke-CadenceIpc2581Import {
         [Parameter(Mandatory=$true)]$Cadence,
         [Parameter(Mandatory=$true)]$Profile,
         [Parameter(Mandatory=$true)][string]$OutputBaseName,
-        [scriptblock]$CommandRunner
+        [scriptblock]$CommandRunner,
+        [scriptblock]$ValidationRunner
     )
 
     if (-not (Test-Path -LiteralPath $Ipc2581Path -PathType Leaf)) { throw "IPC-2581 input not found: $Ipc2581Path" }
@@ -58,6 +59,7 @@ function Invoke-CadenceIpc2581Import {
     $executable = Join-Path $Cadence.Bin 'ipc2581_in.exe'
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw "ipc2581_in.exe not found: $executable" }
     if (-not $CommandRunner) { $CommandRunner = ${function:Invoke-NativeProcess} }
+    if (-not $ValidationRunner) { $ValidationRunner = ${function:Invoke-NativeProcess} }
 
     $safeName = [IO.Path]::GetFileName($OutputBaseName)
     if ([IO.Path]::GetExtension($safeName) -ieq '.brd') { $safeName = [IO.Path]::GetFileNameWithoutExtension($safeName) }
@@ -82,7 +84,18 @@ function Invoke-CadenceIpc2581Import {
     if (-not $hasBoard) {
         throw "Cadence IPC-2581 import created no board: $brdPath"
     }
+    if (-not $hasCompletionMarker) {
+        throw "Cadence IPC-2581 import did not report completion. See $logPath"
+    }
     Wait-OutputFileStable -Path $brdPath -TimeoutSeconds 30 | Out-Null
+
+    $extracta = Join-Path $Cadence.Bin 'extracta.exe'
+    if (-not (Test-Path -LiteralPath $extracta -PathType Leaf)) { throw "extracta.exe not found: $extracta" }
+    $validation = & $ValidationRunner -FilePath $extracta -Arguments @('-P','all',$brdPath) -WorkingDirectory $ResultRoot -TimeoutSeconds ([int]$Profile.TimeoutSeconds.CadenceImport)
+    $validationLogPath = Join-Path $ResultRoot 'extracta-validation.log'
+    Write-Utf8NoBom -Path $validationLogPath -Content (($validation.StandardOutput + [Environment]::NewLine + $validation.StandardError).Trim())
+    if ($validation.TimedOut) { throw 'Cadence output readability validation timed out.' }
+    if ($validation.ExitCode -ne 0) { throw "Cadence could not parse the generated board. See $validationLogPath" }
 
     $warningCount = 0
     if (Test-Path -LiteralPath $logPath -PathType Leaf) {
@@ -97,6 +110,7 @@ function Invoke-CadenceIpc2581Import {
         BrdPath = $brdPath
         LogPath = if (Test-Path -LiteralPath $logPath) { $logPath } else { $null }
         ConsoleLogPath = $consolePath
+        ValidationLogPath = $validationLogPath
         WarningCount = $warningCount
         Warnings = @($warnings)
         Arguments = @($arguments)

@@ -32,6 +32,8 @@
 
 不会向 Altium 或 Cadence 安装目录复制文件，也不会复制厂商 DLL、EXE、许可证或安装包。
 
+反向转换会校验 Windows 的 `DXPProcess` 注册处理程序必须指向所选 Altium 版本。多版本电脑如果默认 DXP 处理程序指向另一个版本，程序会停止并给出两个路径，而不会让其他版本静默执行。
+
 ## 软件要求
 
 当前已验证组合：
@@ -72,6 +74,8 @@
 `.brd` 到 Altium 使用 Cadence `extracta.exe` 生成 Allegro ASCII 视图，再调用 Altium Allegro 导入向导。
 
 `.PcbDoc` 到 Allegro 使用 Altium Output Job 生成 IPC-2581 Revision B，再由 Cadence `ipc2581_in.exe` 导入。IPC-2581 能携带层叠、网络、元件和铜皮等制造数据，但不同 EDA 的专有约束、差分规则、阻抗规则或特殊对象不保证完全等价。
+
+为避免导出 Altium 会话中尚未保存的编辑，程序先对磁盘源文件创建并校验任务副本，再通过 ASCII 暂存路径驱动旧版 DelphiScript；IPC 和诊断文件随后复制回任务目录。Cadence 输出必须包含完成标记，并通过 `extracta` 再解析；Altium 输出也会由所选版本重新打开。
 
 所有转换结果都必须在目标软件中执行 DRC，并重点比较层叠、网络、元件数量、铜皮、过孔、差分对和约束。Cadence 16.6 对某些零长度线段会记录警告，程序会保留完整日志并在报告中汇总数量。
 

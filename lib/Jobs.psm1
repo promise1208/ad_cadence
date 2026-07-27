@@ -56,6 +56,18 @@ function New-ConversionJob {
     }
 }
 
+function New-JobSourceCopy {
+    param([Parameter(Mandatory=$true)]$Job)
+    $copyRoot = Join-Path $Job.WorkRoot 'source-copy'
+    New-Item -ItemType Directory -Path $copyRoot -Force | Out-Null
+    $copyPath = Join-Path $copyRoot ([IO.Path]::GetFileName($Job.SourcePath))
+    if (Test-Path -LiteralPath $copyPath) { throw "Owned source copy already exists: $copyPath" }
+    Copy-Item -LiteralPath $Job.SourcePath -Destination $copyPath
+    $hash = (Get-FileHash -LiteralPath $copyPath -Algorithm SHA256).Hash
+    if ($hash -ne $Job.SourceHash) { throw 'The owned source copy does not match the source hash.' }
+    [pscustomobject]@{ Path=$copyPath; SHA256=$hash }
+}
+
 function Write-JobReport {
     param([string]$Path,$Report)
     $json = $Report | ConvertTo-Json -Depth 8
@@ -134,8 +146,29 @@ function Fail-ConversionJob {
     param(
         [Parameter(Mandatory=$true)]$Job,
         [Parameter(Mandatory=$true)][string]$Stage,
-        [Parameter(Mandatory=$true)][string]$Message
+        [Parameter(Mandatory=$true)][string]$Message,
+        $Toolchain,
+        [string[]]$IntermediatePaths = @(),
+        [string[]]$LogPaths = @()
     )
+    $currentHash = $null
+    try { $currentHash = (Get-FileHash -LiteralPath $Job.SourcePath -Algorithm SHA256).Hash } catch { }
+    $sourceChanged = ($null -ne $currentHash -and $currentHash -ne $Job.SourceHash)
+    $intermediates = @()
+    foreach ($path in $IntermediatePaths) {
+        if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $item = Get-Item -LiteralPath $path
+        $intermediates += [pscustomobject]@{ Path=$item.FullName; Size=$item.Length; SHA256=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash }
+    }
+    $tools = $null
+    if ($Toolchain) {
+        $tools = [pscustomobject]@{
+            Profile = $Toolchain.Profile.Id
+            Altium = [pscustomobject]@{ Version=$Toolchain.Altium.Version; Root=$Toolchain.Altium.Root }
+            Cadence = [pscustomobject]@{ Version=$Toolchain.Cadence.Version; Root=$Toolchain.Cadence.Root }
+        }
+    }
+    $diagnosticLogs = @($LogPaths | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
     $report = [pscustomobject]@{
         FormatVersion = 1
         JobId = $Job.Id
@@ -143,7 +176,11 @@ function Fail-ConversionJob {
         Direction = $Job.Direction
         Stage = $Stage
         Error = $Message
-        Source = [pscustomobject]@{ Path=$Job.SourcePath; SHA256=$Job.SourceHash }
+        Source = [pscustomobject]@{ Path=$Job.SourcePath; SHA256=$Job.SourceHash; CurrentSHA256=$currentHash }
+        SourceChanged = $sourceChanged
+        Tools = $tools
+        Intermediates = @($intermediates)
+        DiagnosticLogs = @($diagnosticLogs)
         StartedAt = $Job.CreatedAt.ToString('o')
         CompletedAt = (Get-Date).ToString('o')
     }
@@ -172,4 +209,4 @@ function Exit-ConversionLock {
     }
 }
 
-Export-ModuleMember -Function Assert-SafeOutputPath,New-ConversionJob,Complete-ConversionJob,Fail-ConversionJob,Enter-ConversionLock,Exit-ConversionLock
+Export-ModuleMember -Function Assert-SafeOutputPath,New-ConversionJob,New-JobSourceCopy,Complete-ConversionJob,Fail-ConversionJob,Enter-ConversionLock,Exit-ConversionLock

@@ -9,6 +9,25 @@ function Invoke-AltiumWizardNext {
     Invoke-AutomationClick -Element $button -OwnerHandle $Window.Handle
 }
 
+function Test-AltiumWindowProcessPath {
+    param($Window,[string]$ExecutablePath)
+    try { $candidate = (Get-Process -Id $Window.ProcessId -ErrorAction Stop).MainModule.FileName }
+    catch { return $false }
+    return ([IO.Path]::GetFullPath($candidate)).Equals([IO.Path]::GetFullPath($ExecutablePath), [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Invoke-AltiumReadabilityCheck {
+    param($PcbDocPath,$Altium,$Profile)
+    $title = [IO.Path]::GetFileNameWithoutExtension($PcbDocPath)
+    $started = Start-ManagedProcess -FilePath $Altium.Executable -Arguments @($PcbDocPath)
+    $window = Wait-AutomationWindow -ProcessNames @('X2') -ExecutablePath $Altium.Executable -Titles @($title) -ClassNames @('TDocumentForm') -TimeoutSeconds ([int]$Profile.TimeoutSeconds.Startup)
+    $stub = Get-Process -Id $started.Id -ErrorAction SilentlyContinue
+    if ($stub -and $started.Id -ne $window.ProcessId -and $stub.MainWindowHandle -eq 0) {
+        Stop-Process -Id $stub.Id -Force -ErrorAction SilentlyContinue
+    }
+    return $true
+}
+
 function Wait-AltiumSheetChange {
     param($Window,[string]$Previous,[int]$TimeoutSeconds)
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -27,10 +46,10 @@ function Wait-AltiumSheetChange {
 function Invoke-AltiumImportWizardDriver {
     param($AlgPath,$ResultRoot,$Altium,$Profile)
 
-    $existing = @(Get-AutomationTopWindows -ProcessNames @('X2') | Where-Object { $_.ClassName -eq 'TImporterWizardFormAllegro' })
+    $existing = @(Get-AutomationTopWindows -ProcessNames @('X2') | Where-Object { $_.ClassName -eq 'TImporterWizardFormAllegro' -and (Test-AltiumWindowProcessPath -Window $_ -ExecutablePath $Altium.Executable) })
     if ($existing.Count -gt 0) { throw 'An Allegro import wizard is already open. Close it before starting a conversion.' }
     $started = Start-ManagedProcess -FilePath $Altium.Executable -Arguments @($AlgPath)
-    $window = Wait-AutomationWindow -ProcessNames @('X2') -ClassNames @('TImporterWizardFormAllegro') -TimeoutSeconds ([int]$Profile.TimeoutSeconds.Startup)
+    $window = Wait-AutomationWindow -ProcessNames @('X2') -ExecutablePath $Altium.Executable -ClassNames @('TImporterWizardFormAllegro') -TimeoutSeconds ([int]$Profile.TimeoutSeconds.Startup)
     $deadline = (Get-Date).AddSeconds([int]$Profile.TimeoutSeconds.Import)
     $clickedSheets = @{}
     $warnings = New-Object Collections.Generic.List[string]
@@ -79,12 +98,14 @@ function Invoke-AltiumAllegroImport {
         [Parameter(Mandatory=$true)][string]$ResultRoot,
         [Parameter(Mandatory=$true)]$Altium,
         [Parameter(Mandatory=$true)]$Profile,
-        [scriptblock]$ImportDriver
+        [scriptblock]$ImportDriver,
+        [scriptblock]$ReadabilityValidator
     )
 
     if (-not (Test-Path -LiteralPath $AlgPath -PathType Leaf)) { throw "ALG input not found: $AlgPath" }
     if (-not (Test-Path -LiteralPath $ResultRoot -PathType Container)) { throw "Result directory not found: $ResultRoot" }
     if (-not $ImportDriver) { $ImportDriver = ${function:Invoke-AltiumImportWizardDriver} }
+    if (-not $ReadabilityValidator) { $ReadabilityValidator = ${function:Invoke-AltiumReadabilityCheck} }
     $driverResult = & $ImportDriver -AlgPath $AlgPath -ResultRoot $ResultRoot -Altium $Altium -Profile $Profile
 
     $pcb = @(Get-ChildItem -LiteralPath $ResultRoot -Recurse -File -Filter '*.PcbDoc' | Sort-Object LastWriteTime -Descending) | Select-Object -First 1
@@ -93,6 +114,7 @@ function Invoke-AltiumAllegroImport {
     if (-not $project) { throw "Altium import created no PrjPcb under: $ResultRoot" }
     Wait-OutputFileStable -Path $pcb.FullName -TimeoutSeconds 30 | Out-Null
     Wait-OutputFileStable -Path $project.FullName -TimeoutSeconds 30 | Out-Null
+    & $ReadabilityValidator -PcbDocPath $pcb.FullName -Altium $Altium -Profile $Profile | Out-Null
     [pscustomobject]@{
         PcbDocPath = $pcb.FullName
         ProjectPath = $project.FullName

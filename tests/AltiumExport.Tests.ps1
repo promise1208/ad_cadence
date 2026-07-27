@@ -33,4 +33,20 @@ Describe 'Altium IPC-2581 export adapter' {
         $driver = { [pscustomobject]@{ Status='generation-failed'; Warnings=@() } }
         { Invoke-AltiumIpc2581Export -PcbDocPath $pcb -OutputDirectory $output -Altium $altium -Profile $profile -HelperRoot $root -ExportDriver $driver } | Should Throw
     }
+
+    It 'encodes URI fragment and query characters in script paths' {
+        InModuleScope AltiumExport {
+            $encoded = ConvertTo-DxpQueryValue 'D:\jobs\a # b\x?.pas'
+            $encoded | Should Match '%23'
+            $encoded | Should Match '%3F'
+            $encoded | Should Not Match '#'
+        }
+    }
+
+    It 'rejects a DXP protocol handler from another Altium installation' {
+        InModuleScope AltiumExport {
+            $selected = [pscustomobject]@{ Executable='C:\AD20\X2.exe' }
+            { Assert-AltiumDxpProtocolHandler -Altium $selected -ProtocolExecutable 'C:\AD25\X2.exe' } | Should Throw
+        }
+    }
 }

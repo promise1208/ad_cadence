@@ -69,6 +69,30 @@ Describe 'Conversion jobs' {
         $report.Intermediates[0].SHA256 | Should Not BeNullOrEmpty
     }
 
+    It 'copies and hash-verifies the source into the owned work directory' {
+        $job = New-ConversionJob -SourcePath $source -Direction AltiumToAllegro
+        $copy = New-JobSourceCopy -Job $job
+        $copy.Path | Should Not Be $source
+        $copy.SHA256 | Should Be $job.SourceHash
+        (Get-FileHash -LiteralPath $copy.Path -Algorithm SHA256).Hash | Should Be $job.SourceHash
+    }
+
+    It 'records source changes tools and existing diagnostics on failure' {
+        $job = New-ConversionJob -SourcePath $source -Direction AltiumToAllegro
+        $intermediate = Join-Path $job.WorkRoot 'partial.cvg'
+        Set-Content -LiteralPath $intermediate -Value 'partial' -Encoding ASCII
+        Add-Content -LiteralPath $source -Value 'changed'
+        $toolchain = [pscustomobject]@{
+            Altium=[pscustomobject]@{Version='20.0.13';Root='C:\AD20'}
+            Cadence=[pscustomobject]@{Version='16.6';Root='D:\SPB_16.6'}
+            Profile=[pscustomobject]@{Id='ad20-cadence16.6'}
+        }
+        $report = Fail-ConversionJob -Job $job -Stage Export -Message 'failed' -Toolchain $toolchain -IntermediatePaths @($intermediate) -LogPaths @($job.LogPath)
+        $report.SourceChanged | Should Be $true
+        $report.Tools.Altium.Version | Should Be '20.0.13'
+        $report.Intermediates.Count | Should Be 1
+    }
+
     It 'acquires and releases the named conversion lock' {
         $lock = Enter-ConversionLock -TimeoutMilliseconds 10
         $lock.Acquired | Should Be $true
