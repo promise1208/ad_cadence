@@ -1,0 +1,25 @@
+{
+  "Profiles": [
+    {
+      "Id": "ad20-cadence16.6",
+      "AltiumMajor": 20,
+      "CadenceVersionPattern": "^16\\.6",
+      "TimeoutSeconds": {
+        "Startup": 120,
+        "ExtractView": 180,
+        "Import": 1800,
+        "Export": 600,
+        "CadenceImport": 600
+      },
+      "Altium": {
+        "ImportWizardTitles": ["Allegro Import Wizard", "Allegro导入向导"],
+        "NextLabels": ["Next", "下一步"],
+        "FinishLabels": ["Finish", "完成"],
+        "CancelLabels": ["Cancel", "取消"]
+      },
+      "Cadence": {
+        "OmittedExtractViews": ["MultiStackup"]
+      }
+    }
+  ]
+}
