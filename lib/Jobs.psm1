@@ -68,7 +68,9 @@ function Complete-ConversionJob {
     param(
         [Parameter(Mandatory=$true)]$Job,
         [Parameter(Mandatory=$true)][string[]]$OutputPaths,
-        [string[]]$Warnings = @()
+        [string[]]$Warnings = @(),
+        [string[]]$IntermediatePaths = @(),
+        $Toolchain
     )
 
     $currentSourceHash = (Get-FileHash -LiteralPath $Job.SourcePath -Algorithm SHA256).Hash
@@ -89,6 +91,28 @@ function Complete-ConversionJob {
         }
     }
 
+    $intermediates = @()
+    foreach ($path in $IntermediatePaths) {
+        if (-not $path) { continue }
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Expected intermediate is missing: $path" }
+        $item = Get-Item -LiteralPath $path
+        if ($item.Length -le 0) { throw "Expected intermediate is empty: $path" }
+        $intermediates += [pscustomobject]@{
+            Path = $item.FullName
+            Size = $item.Length
+            SHA256 = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
+        }
+    }
+
+    $tools = $null
+    if ($Toolchain) {
+        $tools = [pscustomobject]@{
+            Profile = $Toolchain.Profile.Id
+            Altium = [pscustomobject]@{ Version=$Toolchain.Altium.Version; Root=$Toolchain.Altium.Root }
+            Cadence = [pscustomobject]@{ Version=$Toolchain.Cadence.Version; Root=$Toolchain.Cadence.Root }
+        }
+    }
+
     $report = [pscustomobject]@{
         FormatVersion = 1
         JobId = $Job.Id
@@ -96,6 +120,8 @@ function Complete-ConversionJob {
         Direction = $Job.Direction
         Source = [pscustomobject]@{ Path=$Job.SourcePath; SHA256=$Job.SourceHash }
         Outputs = @($outputs)
+        Intermediates = @($intermediates)
+        Tools = $tools
         Warnings = @($Warnings)
         StartedAt = $Job.CreatedAt.ToString('o')
         CompletedAt = (Get-Date).ToString('o')

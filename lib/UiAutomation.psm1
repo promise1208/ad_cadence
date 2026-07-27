@@ -32,6 +32,11 @@ public static class AdCadenceNativeUi {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr handle);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr handle, out Rect rect);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Rect { public int Left; public int Top; public int Right; public int Bottom; }
 
     public static AdCadenceWindowInfo[] GetWindows(uint[] processIds) {
         HashSet<uint> wanted = new HashSet<uint>(processIds);
@@ -71,6 +76,18 @@ public static class AdCadenceNativeUi {
         SetCursorPos(x, y);
         mouse_event(2, 0, 0, 0, UIntPtr.Zero);
         mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    public static bool ClickControl(IntPtr handle) {
+        if (handle == IntPtr.Zero) return false;
+        Rect rect;
+        if (!GetClientRect(handle, out rect)) return false;
+        int x = Math.Max(1, (rect.Right - rect.Left) / 2);
+        int y = Math.Max(1, (rect.Bottom - rect.Top) / 2);
+        IntPtr point = new IntPtr((y << 16) | (x & 0xFFFF));
+        SendMessage(handle, 0x0201, new IntPtr(1), point);
+        SendMessage(handle, 0x0202, IntPtr.Zero, point);
+        return true;
     }
 }
 '@
@@ -151,6 +168,8 @@ function Set-AutomationForeground {
 
 function Invoke-AutomationClick {
     param([Parameter(Mandatory=$true)]$Element,[Parameter(Mandatory=$true)][IntPtr]$OwnerHandle)
+    $nativeHandle = [IntPtr]$Element.Current.NativeWindowHandle
+    if ($nativeHandle -ne [IntPtr]::Zero -and [AdCadenceNativeUi]::ClickControl($nativeHandle)) { return }
     Set-AutomationForeground -Handle $OwnerHandle
     $point = $Element.GetClickablePoint()
     [AdCadenceNativeUi]::Click([int]$point.X, [int]$point.Y)

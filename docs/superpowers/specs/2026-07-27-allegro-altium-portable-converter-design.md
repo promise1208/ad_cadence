@@ -18,9 +18,9 @@ The first release is verified against Cadence SPB 16.6 and Altium Designer 20. O
 Required vendor capabilities are:
 
 - Allegro to Altium: Cadence `extracta.exe` and the Altium Allegro importer resources.
-- Altium to Allegro: the Altium PCB PADS ASCII exporter and Cadence `pads_in.exe`.
+- Altium to Allegro: the Altium IPC-2581 output-job extension and Cadence `ipc2581_in.exe`.
 
-PADS software itself is not required. PADS ASCII is only an intermediate file format.
+PADS software is not required. IPC-2581 Revision B is the verified intermediate format.
 
 ## User Experience
 
@@ -102,12 +102,12 @@ Unsupported optional extraction views, such as multi-stackup data on Cadence ver
 
 1. Validate the `.PcbDoc` input and create a timestamped result directory.
 2. Select a compatible Altium installation and Cadence installation.
-3. Open the board in Altium and export it as PADS ASCII through the installed helper.
-4. Invoke the selected Cadence `pads_in.exe` with a version-appropriate mapping configuration.
-5. Preserve the generated Allegro `.brd`, PADS ASCII intermediate, mapping configuration, and logs.
+3. Open the board in Altium and generate IPC-2581 Revision B through the installed output-job helper.
+4. Invoke the selected Cadence `ipc2581_in.exe` with layer-stack and layer-feature import enabled.
+5. Preserve the generated Allegro `.brd`, IPC-2581 intermediate, output-job status report, and Cadence logs.
 6. Reopen the generated `.brd` in Allegro as the final readability check.
 
-The report explicitly warns that the PADS ASCII compatibility path may not preserve advanced constraints, differential-pair definitions, impedance rules, complete layer-stack metadata, or vendor-specific objects.
+The report explicitly warns that translation may not preserve all advanced constraints, differential-pair definitions, impedance rules, or vendor-specific objects. Every target board requires DRC and structural comparison.
 
 ## Automation Strategy
 

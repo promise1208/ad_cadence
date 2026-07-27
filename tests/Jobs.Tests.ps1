@@ -52,6 +52,23 @@ Describe 'Conversion jobs' {
         $message | Should Match 'source board changed'
     }
 
+    It 'records selected tool versions and intermediate hashes' {
+        $job = New-ConversionJob -SourcePath $source -Direction AllegroToAltium
+        $output = Join-Path $job.ResultRoot 'main.PcbDoc'
+        $intermediate = Join-Path $job.WorkRoot 'main.alg'
+        Set-Content -LiteralPath $output -Value 'pcb' -Encoding ASCII
+        Set-Content -LiteralPath $intermediate -Value 'alg' -Encoding ASCII
+        $toolchain = [pscustomobject]@{
+            Altium=[pscustomobject]@{Version='20.0.13';Root='C:\AD20'}
+            Cadence=[pscustomobject]@{Version='16.6';Root='D:\SPB_16.6'}
+            Profile=[pscustomobject]@{Id='ad20-cadence16.6'}
+        }
+        $report = Complete-ConversionJob -Job $job -OutputPaths @($output) -IntermediatePaths @($intermediate) -Toolchain $toolchain
+        $report.Tools.Altium.Version | Should Be '20.0.13'
+        $report.Intermediates.Count | Should Be 1
+        $report.Intermediates[0].SHA256 | Should Not BeNullOrEmpty
+    }
+
     It 'acquires and releases the named conversion lock' {
         $lock = Enter-ConversionLock -TimeoutMilliseconds 10
         $lock.Acquired | Should Be $true

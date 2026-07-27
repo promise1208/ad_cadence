@@ -6,7 +6,7 @@
 
 **Architecture:** A small pair of CMD launchers call a PowerShell 5.1 orchestrator. Focused PowerShell modules handle discovery, helper deployment, job isolation, vendor command execution, and Altium UI Automation; version-specific behavior is data-driven through JSON compatibility profiles.
 
-**Tech Stack:** Windows PowerShell 5.1, Pester 3.4, .NET Framework registry/process/UI Automation APIs, Cadence `extracta.exe`/`pads_in.exe`, and Altium Designer import/export modules.
+**Tech Stack:** Windows PowerShell 5.1, Pester 3.4, .NET Framework registry/process/UI Automation APIs, Cadence `extracta.exe`/`ipc2581_in.exe`, and Altium Designer import/output-job modules.
 
 ## Global Constraints
 
@@ -16,7 +16,7 @@
 - Source files are never modified or overwritten.
 - Output is `<source-directory>\Converted\<source-name>-<timestamp>\`.
 - Vendor DLLs, executables, installers, and license data are not copied or distributed.
-- PADS software is not required; PADS ASCII is an intermediate format only.
+- PADS software is not required; IPC-2581 Revision B is the reverse-conversion intermediate.
 - Only one conversion may run at a time.
 - All production scripts remain compatible with Windows PowerShell 5.1.
 
@@ -119,7 +119,7 @@ Describe 'Tool discovery' {
         'x' | Set-Content "$root\X2.exe"
         'x' | Set-Content "$root\System\LoadAllegro.IWZ"
         'x' | Set-Content "$root\System\Allegro2Altium.bat"
-        'x' | Set-Content "$root\System\OUT_PADS_ASCII.dll"
+        'x' | Set-Content "$root\System\OUT_ExtensionOutputJobAdapter.dll"
         (Test-AltiumInstallation $root).IsValid | Should Be $true
     }
 
@@ -127,7 +127,7 @@ Describe 'Tool discovery' {
         $root = Join-Path $TestDrive 'SPB_16.6'
         New-Item "$root\tools\pcb\bin" -ItemType Directory -Force | Out-Null
         'x' | Set-Content "$root\tools\pcb\bin\extracta.exe"
-        (Test-CadenceInstallation $root).Missing | Should Contain 'pads_in.exe'
+        (Test-CadenceInstallation $root).Missing | Should Contain 'ipc2581_in.exe'
     }
 }
 ```
@@ -146,7 +146,7 @@ Search explicit config overrides first, then uninstall registry keys, running pr
 function Test-CadenceInstallation {
     param([string]$Root)
     $bin = Join-Path $Root 'tools\pcb\bin'
-    $required = @('allegro.exe','extracta.exe','pads_in.exe')
+    $required = @('allegro.exe','extracta.exe','ipc2581_in.exe')
     $missing = @($required | Where-Object { -not (Test-Path (Join-Path $bin $_)) })
     [pscustomobject]@{ Root=$Root; Bin=$bin; Missing=$missing; IsValid=($missing.Count -eq 0) }
 }
@@ -171,7 +171,8 @@ git commit -m "feat: discover compatible Altium and Cadence versions"
 - Create: `lib/Installer.psm1`
 - Create: `helpers/altium/README.txt`
 - Create: `helpers/cadence/README.txt`
-- Create: `helpers/cadence/pads_in.template.ini`
+- Create: `helpers/altium/ExportIpc2581.pas.template`
+- Create: `helpers/altium/IPC2581.OutJob`
 - Create: `tests/Installer.Tests.ps1`
 - Modify: `Install-Helpers.ps1`
 
@@ -380,28 +381,29 @@ git add config/compatibility.json lib/UiAutomation.psm1 lib/AltiumImport.psm1 te
 git commit -m "feat: automate Altium Allegro import"
 ```
 
-### Task 7: Altium PADS ASCII Export and Cadence Import
+### Task 7: Altium IPC-2581 Export and Cadence Import
 
 **Files:**
 - Create: `lib/AltiumExport.psm1`
 - Create: `lib/CadenceImport.psm1`
 - Create: `tests/AltiumExport.Tests.ps1`
 - Create: `tests/CadenceImport.Tests.ps1`
-- Modify: `helpers/cadence/pads_in.template.ini`
+- Create: `helpers/altium/ExportIpc2581.pas.template`
+- Create: `helpers/altium/IPC2581.OutJob`
 - Modify: `config/compatibility.json`
 
 **Interfaces:**
-- Produces: `Invoke-AltiumPadsExport -PcbDocPath <path> -OutputPath <path> -Altium <object> -Profile <object>` returning `{ AscPath, ProcessId, Warnings }`.
-- Produces: `Invoke-CadencePadsImport -AscPath <path> -ResultRoot <path> -Cadence <object> -MappingPath <path>` returning `{ BrdPath, LogPath, Warnings }`.
+- Produces: `Invoke-AltiumIpc2581Export` returning `{ Ipc2581Path, StatusReportPath, Warnings }`.
+- Produces: `Invoke-CadenceIpc2581Import` returning `{ BrdPath, LogPath, WarningCount, Warnings }`.
 
 - [ ] **Step 1: Write failing command-construction and output tests**
 
 ```powershell
-Describe 'Cadence PADS import' {
-    It 'passes explicit output and mapping paths' {
-        $result = Invoke-CadencePadsImport -AscPath $asc -ResultRoot $TestDrive -Cadence $cadence -MappingPath $ini -CommandRunner $fakeRunner
-        $fakeRunner.Arguments | Should Contain '-outfile'
-        $fakeRunner.Arguments | Should Contain '-opt'
+Describe 'Cadence IPC-2581 import' {
+    It 'passes explicit layer, feature, and output options' {
+        $result = Invoke-CadenceIpc2581Import -Ipc2581Path $ipc -ResultRoot $TestDrive -Cadence $cadence -CommandRunner $fakeRunner
+        $fakeRunner.Arguments | Should Contain '-xg'
+        $fakeRunner.Arguments | Should Contain '-o'
         $result.BrdPath | Should Match '\.brd$'
     }
 }
@@ -413,9 +415,9 @@ Run: `powershell.exe -NoProfile -Command "Invoke-Pester .\tests\AltiumExport.Tes
 
 Expected: FAIL because adapter functions are undefined.
 
-- [ ] **Step 3: Implement AD20 PADS ASCII export and `pads_in.exe` execution**
+- [ ] **Step 3: Implement AD20 IPC-2581 output-job export and `ipc2581_in.exe` execution**
 
-Open the requested `.PcbDoc` in the selected Altium process, invoke the PADS ASCII PCB export command through the AD20 profile, set an explicit `.asc` path in the owned job directory, and wait for stable output. Then invoke `pads_in.exe <input.asc> -outfile <result-directory> -opt <mapping.ini> -nostat`, enforce a timeout, parse `pads_in.log`, and reject a missing or zero-length `.brd`.
+Open the requested `.PcbDoc`, invoke Altium's installed IPC-2581 outputer through a parameterized DelphiScript and owned OutJob, and wait for a stable `.cvg`. Then invoke `ipc2581_in.exe <input.cvg> -xg -o <output.brd>`, enforce a timeout, require both a non-empty board and completion marker, parse warnings, and preserve logs.
 
 - [ ] **Step 4: Run tests and a real round-trip smoke test**
 
@@ -423,13 +425,13 @@ Run: `powershell.exe -NoProfile -Command "Invoke-Pester .\tests\AltiumExport.Tes
 
 Run: `powershell.exe -NoProfile -File .\tests\Invoke-RealReverseConversion.ps1 -PcbDoc 'D:\chr18\Documents\cadence\sc1718\Imported SC1718V-MB-V01-22052301.brd.PrjPcb\SC1718V-MB-V01-22052301.brd.PcbDoc'`
 
-Expected: unit tests PASS; the smoke test creates non-empty `.asc` and `.brd` files, Allegro opens the `.brd`, and the report carries the advanced-rule-loss warning.
+Expected: unit tests PASS; the smoke test creates non-empty `.cvg` and `.brd` files, Cadence can parse the `.brd`, and the report carries the translation warning.
 
 - [ ] **Step 5: Commit reverse conversion**
 
 ```powershell
-git add config/compatibility.json helpers/cadence/pads_in.template.ini lib/AltiumExport.psm1 lib/CadenceImport.psm1 tests/AltiumExport.Tests.ps1 tests/CadenceImport.Tests.ps1 tests/Invoke-RealReverseConversion.ps1
-git commit -m "feat: convert Altium boards through PADS ASCII"
+git add helpers/altium lib/AltiumExport.psm1 lib/CadenceImport.psm1 tests/AltiumExport.Tests.ps1 tests/CadenceImport.Tests.ps1
+git commit -m "feat: convert Altium boards through IPC-2581"
 ```
 
 ### Task 8: End-to-End Orchestration and User Documentation
@@ -455,7 +457,7 @@ Describe 'Convert-PCB entry point' {
     }
 
     It 'returns environment failure when a vendor component is absent' {
-        & $entry -InputPath $fakeBrd -NonInteractive -DiscoveryFixture $missingPadsFixture
+        & $entry -InputPath $fakeBrd -NonInteractive -DiscoveryFixture $missingIpcFixture
         $LASTEXITCODE | Should Be 2
     }
 }
@@ -524,7 +526,7 @@ Expected: all tests PASS from the relocated path.
 
 - [ ] **Step 3: Verify repeat helper installation and missing-component diagnostics**
 
-Run the installer twice against the real toolchain, then run discovery against fixtures missing `LoadAllegro.IWZ`, `OUT_PADS_ASCII.dll`, `extracta.exe`, and `pads_in.exe`.
+Run the installer twice against the real toolchain, then run discovery against fixtures missing `LoadAllegro.IWZ`, `OUT_ExtensionOutputJobAdapter.dll`, `IPC2581.OUT`, `extracta.exe`, and `ipc2581_in.exe`.
 
 Expected: second installation makes no changes; every fixture identifies the exact missing component and exits with code `2`.
 

@@ -1,0 +1,12 @@
+{
+  "Detecting": "\u6b63\u5728\u68c0\u6d4b Altium Designer \u548c Cadence Allegro...",
+  "Detected": "\u5df2\u9009\u62e9 Altium {0} ({1})\uff0cCadence {2} ({3})",
+  "Extracting": "\u6b63\u5728\u4ece Allegro \u63d0\u53d6 PCB \u6570\u636e...",
+  "ImportingAltium": "\u6b63\u5728\u5bfc\u5165 Altium Designer...",
+  "ExportingIpc": "\u6b63\u5728\u4ece Altium \u751f\u6210 IPC-2581...",
+  "ImportingCadence": "\u6b63\u5728\u5bfc\u5165 Cadence Allegro...",
+  "Success": "\u8f6c\u6362\u5b8c\u6210\uff1a{0}",
+  "Warning": "\u8b66\u544a\uff1a{0}",
+  "Failed": "\u8f6c\u6362\u5931\u8d25\uff08{0}\uff09\uff1a{1}",
+  "Concurrent": "\u5df2\u6709\u53e6\u4e00\u4e2a\u8f6c\u6362\u4efb\u52a1\u5728\u8fd0\u884c\uff1a{0}"
+}

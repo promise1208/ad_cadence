@@ -25,4 +25,8 @@ Describe 'UI Automation primitives' {
     It 'allows process-id lookup without any process names' {
         { @(Get-AutomationTopWindows -ProcessIds @(999999)) | Out-Null } | Should Not Throw
     }
+
+    It 'provides a window-message click for legacy native controls' {
+        ([AdCadenceNativeUi].GetMethod('ClickControl') -ne $null) | Should Be $true
+    }
 }
