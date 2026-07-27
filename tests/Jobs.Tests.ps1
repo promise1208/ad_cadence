@@ -1,0 +1,60 @@
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$modulePath = Join-Path $repoRoot 'lib\Jobs.psm1'
+
+Describe 'Conversion jobs' {
+    BeforeEach {
+        Remove-Module Jobs -ErrorAction SilentlyContinue
+        Import-Module $modulePath -Force -DisableNameChecking
+        $caseRoot = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $caseRoot | Out-Null
+        $script:source = Join-Path $caseRoot 'main.brd'
+        Set-Content -LiteralPath $source -Value 'board-source' -Encoding ASCII
+    }
+
+    It 'creates a timestamped result directory beside the source' {
+        $job = New-ConversionJob -SourcePath $source -Direction AllegroToAltium -Timestamp ([datetime]'2026-07-27T23:00:01')
+        $job.ResultRoot | Should Match 'Converted\\main-20260727-230001$'
+        Test-Path -LiteralPath $job.WorkRoot | Should Be $true
+        $job.SourceHash.Length | Should Be 64
+    }
+
+    It 'adds a suffix instead of reusing an existing result directory' {
+        $first = New-ConversionJob -SourcePath $source -Direction AllegroToAltium -Timestamp ([datetime]'2026-07-27T23:00:01')
+        $second = New-ConversionJob -SourcePath $source -Direction AllegroToAltium -Timestamp ([datetime]'2026-07-27T23:00:01')
+        $second.ResultRoot | Should Match 'main-20260727-230001-01$'
+        $second.ResultRoot | Should Not Be $first.ResultRoot
+    }
+
+    It 'never accepts the source as an output path' {
+        { Assert-SafeOutputPath -SourcePath $source -OutputPath $source } | Should Throw
+    }
+
+    It 'writes hashes and warnings to a successful report' {
+        $job = New-ConversionJob -SourcePath $source -Direction AllegroToAltium -Timestamp ([datetime]'2026-07-27T23:00:01')
+        $output = Join-Path $job.ResultRoot 'main.PcbDoc'
+        Set-Content -LiteralPath $output -Value 'converted-board' -Encoding ASCII
+        $result = Complete-ConversionJob -Job $job -OutputPaths @($output) -Warnings @('stackup omitted')
+        $result.Status | Should Be 'Success'
+        Test-Path -LiteralPath $job.ReportPath | Should Be $true
+        (Get-Content -LiteralPath $job.ReportPath -Raw -Encoding UTF8) | Should Match 'stackup omitted'
+        $result.Outputs[0].SHA256.Length | Should Be 64
+    }
+
+    It 'refuses completion when the source changed' {
+        $job = New-ConversionJob -SourcePath $source -Direction AllegroToAltium -Timestamp ([datetime]'2026-07-27T23:00:01')
+        $output = Join-Path $job.ResultRoot 'main.PcbDoc'
+        Set-Content -LiteralPath $output -Value 'converted-board' -Encoding ASCII
+        Add-Content -LiteralPath $source -Value 'changed'
+        $message = $null
+        try { Complete-ConversionJob -Job $job -OutputPaths @($output) }
+        catch { $message = $_.Exception.Message }
+        $message | Should Match 'source board changed'
+    }
+
+    It 'acquires and releases the named conversion lock' {
+        $lock = Enter-ConversionLock -TimeoutMilliseconds 10
+        $lock.Acquired | Should Be $true
+        { Exit-ConversionLock -Lock $lock } | Should Not Throw
+    }
+}
