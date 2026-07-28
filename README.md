@@ -24,7 +24,7 @@
 .\Install-Helpers.cmd
 ```
 
-程序会自动选择已验证的兼容版本，并把本项目编写的 Altium 脚本模板和配置安装到：
+程序会自动选择受支持的兼容配置，并把本项目编写的 Altium 脚本模板和配置安装到：
 
 ```text
 %LOCALAPPDATA%\AdCadenceConverter\<兼容配置编号>\
@@ -44,7 +44,7 @@
 
 不需要安装 PADS。本工具不能自动安装或授权 Altium/Cadence 商业软件；如果电脑上缺少软件或厂商转换组件，会报告准确的缺失项，需要通过正版安装程序或公司软件中心安装/修复。
 
-其他版本会被自动发现，但只有在 `config\compatibility.json` 中存在兼容配置时才会使用，避免在未知版本上盲目点击或转换。
+Altium Designer 20 是当前完成真实板卡验证的版本。Altium Designer 21 及以上版本在所需组件完整、Cadence 版本仍为 16.6 时会按实验性兼容模式运行，并显示未经实际验证的警告；必须在目标软件中执行 DRC 并核对转换结果。Altium Designer 19 及以下版本不会使用该兼容配置。
 
 安装路径也可以显式指定：
 
