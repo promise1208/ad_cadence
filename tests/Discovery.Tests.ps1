@@ -95,15 +95,49 @@ Describe 'Installation validation' {
         ((Test-CadenceInstallation -Root $root -VersionOverride '16.6').Missing -contains 'tools\pcb\bin\ipc2581_in.exe') | Should Be $true
     }
 
-    It 'uses explicit paths to select a compatible profile' {
+    It 'uses explicit paths to select a verified profile' {
         $altium = Join-Path $TestDrive 'AD20'
         $cadence = Join-Path $TestDrive 'SPB_16.6'
         New-FakeAltium $altium
         New-FakeCadence $cadence
         $result = Select-CompatibleToolchain -ToolkitRoot $repoRoot -AltiumPath $altium -CadencePath $cadence -AltiumVersionOverride '20.0.13' -CadenceVersionOverride '16.6.112'
         $result.Profile.Id | Should Be 'ad20-cadence16.6'
+        $result.SupportLevel | Should Be 'Verified'
+        $result.CompatibilityWarning | Should BeNullOrEmpty
         $result.Altium.Root | Should Be $altium
         $result.Cadence.Root | Should Be $cadence
+    }
+
+    It 'uses the AD20 profile experimentally for AD25' {
+        $altium = Join-Path $TestDrive 'AD25'
+        $cadence = Join-Path $TestDrive 'SPB_16.6'
+        New-FakeAltium $altium
+        New-FakeCadence $cadence
+        $result = Select-CompatibleToolchain -ToolkitRoot $repoRoot -AltiumPath $altium -CadencePath $cadence -AltiumVersionOverride '25.5.2' -CadenceVersionOverride '16.6.112'
+        $result.Profile.Id | Should Be 'ad20-cadence16.6'
+        $result.SupportLevel | Should Be 'Experimental'
+        $result.CompatibilityWarning | Should Match 'Altium 25\.5\.2'
+        $result.CompatibilityWarning | Should Match 'experimental'
+    }
+
+    It 'rejects Altium versions older than the verified baseline' {
+        $altium = Join-Path $TestDrive 'AD19'
+        $cadence = Join-Path $TestDrive 'SPB_16.6'
+        New-FakeAltium $altium
+        New-FakeCadence $cadence
+        {
+            Select-CompatibleToolchain -ToolkitRoot $repoRoot -AltiumPath $altium -CadencePath $cadence -AltiumVersionOverride '19.1' -CadenceVersionOverride '16.6'
+        } | Should Throw
+    }
+
+    It 'does not relax the Cadence version pattern for experimental Altium' {
+        $altium = Join-Path $TestDrive 'AD25'
+        $cadence = Join-Path $TestDrive 'SPB_17.2'
+        New-FakeAltium $altium
+        New-FakeCadence $cadence
+        {
+            Select-CompatibleToolchain -ToolkitRoot $repoRoot -AltiumPath $altium -CadencePath $cadence -AltiumVersionOverride '25.5.2' -CadenceVersionOverride '17.2'
+        } | Should Throw
     }
 
     It 'rejects an explicit path with a missing component' {

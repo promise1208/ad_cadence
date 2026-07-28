@@ -3,6 +3,7 @@
     {
       "Id": "ad20-cadence16.6",
       "AltiumMajor": 20,
+      "AllowNewerAltiumMajors": true,
       "CadenceVersionPattern": "^16\\.6",
       "TimeoutSeconds": {
         "Startup": 120,

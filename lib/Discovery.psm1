@@ -297,12 +297,37 @@ function Select-CompatibleToolchain {
     foreach ($altium in $altiumValid) {
         $major = [int](($altium.Version -split '\.')[0])
         foreach ($cadence in $cadenceValid) {
-            $profile = @($profiles | Where-Object { [int]$_.AltiumMajor -eq $major -and $cadence.Version -match $_.CadenceVersionPattern }) | Select-Object -First 1
+            $cadenceProfiles = @($profiles | Where-Object {
+                $cadence.Version -match $_.CadenceVersionPattern
+            })
+
+            $profile = @($cadenceProfiles | Where-Object {
+                [int]$_.AltiumMajor -eq $major
+            }) | Select-Object -First 1
+            $supportLevel = 'Verified'
+
+            if (-not $profile) {
+                $profile = @($cadenceProfiles | Where-Object {
+                    $_.PSObject.Properties['AllowNewerAltiumMajors'] -and
+                    [bool]$_.AllowNewerAltiumMajors -and
+                    $major -gt [int]$_.AltiumMajor
+                } | Sort-Object @{Expression={ [int]$_.AltiumMajor };Descending=$true}) |
+                    Select-Object -First 1
+                $supportLevel = 'Experimental'
+            }
+
             if ($profile) {
+                $compatibilityWarning = if ($supportLevel -eq 'Experimental') {
+                    "Altium $($altium.Version) is newer than the verified Altium $($profile.AltiumMajor) baseline. Compatibility is experimental; inspect the converted result."
+                }
+                else { $null }
+
                 return [pscustomobject]@{
                     Altium = $altium
                     Cadence = $cadence
                     Profile = $profile
+                    SupportLevel = $supportLevel
+                    CompatibilityWarning = $compatibilityWarning
                     Diagnostics = [pscustomobject]@{ AltiumCandidates=$altiumCandidates; CadenceCandidates=$cadenceCandidates }
                 }
             }
