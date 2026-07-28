@@ -100,10 +100,12 @@ Describe 'Installation validation' {
         $cadence = Join-Path $TestDrive 'SPB_16.6'
         New-FakeAltium $altium
         New-FakeCadence $cadence
-        $result = Select-CompatibleToolchain -ToolkitRoot $repoRoot -AltiumPath $altium -CadencePath $cadence -AltiumVersionOverride '20.0.13' -CadenceVersionOverride '16.6.112'
+        $compatibilityWarnings = @()
+        $result = Select-CompatibleToolchain -ToolkitRoot $repoRoot -AltiumPath $altium -CadencePath $cadence -AltiumVersionOverride '20.0.13' -CadenceVersionOverride '16.6.112' -WarningVariable compatibilityWarnings
         $result.Profile.Id | Should Be 'ad20-cadence16.6'
         $result.SupportLevel | Should Be 'Verified'
         $result.CompatibilityWarning | Should BeNullOrEmpty
+        @($compatibilityWarnings).Count | Should Be 0
         $result.Altium.Root | Should Be $altium
         $result.Cadence.Root | Should Be $cadence
     }
@@ -113,11 +115,14 @@ Describe 'Installation validation' {
         $cadence = Join-Path $TestDrive 'SPB_16.6'
         New-FakeAltium $altium
         New-FakeCadence $cadence
-        $result = Select-CompatibleToolchain -ToolkitRoot $repoRoot -AltiumPath $altium -CadencePath $cadence -AltiumVersionOverride '25.5.2' -CadenceVersionOverride '16.6.112'
+        $compatibilityWarnings = @()
+        $result = Select-CompatibleToolchain -ToolkitRoot $repoRoot -AltiumPath $altium -CadencePath $cadence -AltiumVersionOverride '25.5.2' -CadenceVersionOverride '16.6.112' -WarningVariable compatibilityWarnings -WarningAction SilentlyContinue
         $result.Profile.Id | Should Be 'ad20-cadence16.6'
         $result.SupportLevel | Should Be 'Experimental'
         $result.CompatibilityWarning | Should Match 'Altium 25\.5\.2'
         $result.CompatibilityWarning | Should Match 'experimental'
+        @($compatibilityWarnings).Count | Should Be 1
+        [string]$compatibilityWarnings[0] | Should Match 'Altium 25\.5\.2'
     }
 
     It 'rejects Altium versions older than the verified baseline' {

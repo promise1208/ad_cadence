@@ -322,6 +322,10 @@ function Select-CompatibleToolchain {
                 }
                 else { $null }
 
+                if ($compatibilityWarning) {
+                    Write-Warning $compatibilityWarning
+                }
+
                 return [pscustomobject]@{
                     Altium = $altium
                     Cadence = $cadence
